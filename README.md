@@ -18,7 +18,7 @@ The system aims to reduce manual work, improve order management, and provide a c
 - Update item quantities
 - Checkout with customer details
 - Select pickup time
-- Payment integration interface using Razorpay
+- Place orders directly with no online payment required
 - View previous orders
 - Submit feedback
 
@@ -30,10 +30,10 @@ The system aims to reduce manual work, improve order management, and provide a c
 - Manage food items and categories
 
 ### 💳 Payment Module
-- Razorpay payment gateway integration
-- Secure payment order creation workflow
-- Payment verification functionality
+- Direct order placement with no online payment gateway
+- Orders confirmed immediately at checkout
 - Payment status management
+- Pay at the counter option
 
 ## 🛠️ Technologies Used
 
@@ -47,7 +47,6 @@ The system aims to reduce manual work, improve order management, and provide a c
 | MySQL / MariaDB | Database management |
 | XAMPP | Local development server |
 | phpMyAdmin | Database administration |
-| Razorpay | Payment gateway integration |
 | Git & GitHub | Version control |
 
 ## 📂 Project Structure
@@ -70,8 +69,7 @@ CM_MDM/
 ├── css/                    # Stylesheets
 │
 ├── database/
-│   ├── database.sql        # Database structure and data
-│   └── razorpay_migration.sql
+│   └── database.sql        # Database structure and data
 │
 ├── js/                     # JavaScript files
 │
@@ -129,13 +127,12 @@ C:\xampp\htdocs\CM_MDM
 2. Visit `http://localhost/phpmyadmin/`.
 3. Create or select the project database.
 4. Import the `database/database.sql` file.
-5. Import `database/razorpay_migration.sql` if required.
 
 ### 5. Configure Backend
 
 Open the `api` folder and configure the database connection and other environment settings in the configuration files.
 
-For Razorpay integration, configure the required API credentials.
+No payment gateway credentials are required.
 
 ### 6. Run the Project
 
@@ -163,11 +160,9 @@ Database scripts are available in the `database/` directory.
 
 ## 💳 Payment Integration
 
-Campus Café includes a Razorpay payment integration workflow.
+Campus Café places orders directly without an online payment gateway.
 
-The payment module is designed to support payment order creation, payment verification, and payment status management.
-
-Razorpay API credentials are required to configure live payment functionality.
+Clicking "Place order" confirms the order immediately, and payment can be made at the counter.
 
 ## 🎯 Project Objectives
 
@@ -176,7 +171,7 @@ Razorpay API credentials are required to configure live payment functionality.
 - Reduce manual order processing.
 - Improve order tracking and management.
 - Provide a convenient and responsive user interface.
-- Introduce online payment functionality.
+- Simplify order placement without requiring online payment.
 
 ## 🚀 Future Enhancements
 

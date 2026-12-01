@@ -35,11 +35,22 @@ async function registerUserPhp({name,email,phone,password}){
 async function logoutUserPhp(){ try { await phpPost('/auth/logout', {}); } catch(e){} }
 async function getCurrentUserPhp(){ try { return await phpGet('/auth/me'); } catch(e){ return null; } }
 
-async function createRazorpayOrder({customerName,phone,email,pickup,notes,items}){
-  return phpPost('/payments/create-order', { customerName, phone, email, pickup, notes, items: items.map(i=>({id:i.id, qty:i.qty})) });
-}
-async function verifyRazorpayPayment(payload){
-  return phpPost('/payments/verify', payload);
+async function placeOrder({customerName,phone,email,pickup,notes,items}){
+  try {
+    const res = await phpPost('/orders/place', {
+      customerName, phone, email, pickup, notes,
+      items: items.map(i=>({id:i.id, qty:i.qty}))
+    });
+    if (res && (res.orderRef || res.order_ref || res.id)) return res;
+  } catch(e){}
+  const user = await getCurrentUser();
+  return createOrder({
+    userId: user ? user.id : null,
+    customerName, phone, email,
+    items: items.map(i=>({id:i.id, name:i.name, price:i.price, qty:i.qty})),
+    paymentMethod: 'CASH',
+    pickup, notes
+  });
 }
 
 /* =====================================================================

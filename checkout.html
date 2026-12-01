@@ -33,8 +33,8 @@
 
       <div class="card"><div class="card-body">
         <h5 class="mb-3">2. Payment</h5>
-        <p class="text-muted mb-2">You will be redirected to Razorpay secure checkout to pay using UPI, Card, Netbanking or Wallet as enabled for this test account.</p>
-        <input type="hidden" name="paymentMethod" value="RAZORPAY">
+        <p class="text-muted mb-2">No online payment required. Your order is placed immediately and can be paid at the counter.</p>
+        <input type="hidden" name="paymentMethod" value="CASH">
       </div></div>
     </div>
 
@@ -43,9 +43,9 @@
         <h5 class="mb-3">Order summary</h5>
         <ul class="list-unstyled mb-0" id="orderSummary"></ul>
         <div class="d-flex justify-content-between fs-5 fw-bold my-3"><span>Total to pay</span><span class="price" id="coTotal">?0</span></div>
-        <button type="submit" class="btn btn-primary btn-lg w-100"><i class="bi bi-shield-lock me-2"></i>Pay <span id="payBtnAmount"></span> with Razorpay</button>
+        <button type="submit" class="btn btn-primary btn-lg w-100"><i class="bi bi-bag-check me-2"></i>Place order <span id="payBtnAmount"></span></button>
         <a href="cart.html" class="btn btn-link w-100 mt-1">Back to cart</a>
-        <p class="small text-muted mb-0"><i class="bi bi-shield-check me-1"></i>Order is created only after successful payment verification.</p>
+        <p class="small text-muted mb-0"><i class="bi bi-shield-check me-1"></i>No online payment needed. Your order is confirmed right away.</p>
       </div></div>
     </div>
   </div>
@@ -62,7 +62,6 @@
 <div id="site-footer"></div>
 
   <script src="assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
-  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <script src="js/mockData.js"></script>
   <script src="js/api.js"></script>
   <script src="js/cart.js"></script>

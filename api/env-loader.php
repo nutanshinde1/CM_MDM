@@ -1,31 +1,31 @@
 <?php
 declare(strict_types=1);
 
-function load_env(string \): void {
-    if (!is_file(\)) {
+function load_env(string $path): void {
+    if (!is_file($path)) {
         return;
     }
-    \ = file(\, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-    if (\ === false) {
+    $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+    if ($lines === false) {
         return;
     }
-    foreach (\ as \) {
-        \ = trim(\);
-        if (\ === '' || strpos(\, '#') === 0) {
+    foreach ($lines as $line) {
+        $line = trim($line);
+        if ($line === '' || strpos($line, '#') === 0) {
             continue;
         }
-        if (strpos(\, '=') === false) {
+        if (strpos($line, '=') === false) {
             continue;
         }
-        list(\, \) = explode('=', \, 2);
-        \ = trim(\);
-        \ = trim(\);
-        if ((strlen(\) >= 2) && ((\[0] === '"' && \[strlen(\)-1] === '"') || (\[0] === "'" && \[strlen(\)-1] === "'"))) {
-            \ = substr(\, 1, -1);
+        list($key, $value) = explode('=', $line, 2);
+        $key = trim($key);
+        $value = trim($value);
+        if ((strlen($value) >= 2) && (($value[0] === '"' && $value[strlen($value)-1] === '"') || ($value[0] === "'" && $value[strlen($value)-1] === "'"))) {
+            $value = substr($value, 1, -1);
         }
-        if (getenv(\) === false) {
-            putenv("\=\");
-            \[\] = \;
+        if (getenv($key) === false) {
+            putenv("$key=$value");
+            $_ENV[$key] = $value;
         }
     }
 }

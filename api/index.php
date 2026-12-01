@@ -1,4 +1,3 @@
-
 <?php
 declare(strict_types=1);
 
@@ -167,19 +166,12 @@ try {
     }
 
     // --------------------------------------------------
-    // RAZORPAY CREATE ORDER
+    // DIRECT ORDER (NO ONLINE PAYMENT)
     // --------------------------------------------------
 
-    if ($method === 'POST' && $route === 'payments/create-order') {
+    if ($method === 'POST' && $route === 'orders/place') {
 
         $currentUser = user();
-
-        if (!razorpay_configured()) {
-            respond([
-                'message' => 'Razorpay not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.'
-            ], 500);
-        }
-
         $items = $body['items'] ?? [];
 
         if (!is_array($items) || !count($items)) {
@@ -215,7 +207,7 @@ try {
             }
 
             $price = (float)$food['price'];
-            $lineTotal = $price * $qty;
+            $lineTotal = round($price * $qty, 2);
             $total += $lineTotal;
 
             $orderItems[] = [
@@ -223,7 +215,7 @@ try {
                 'name' => $food['name'],
                 'price' => $price,
                 'qty' => $qty,
-                'line_total' => round($lineTotal, 2)
+                'line_total' => $lineTotal
             ];
         }
 
@@ -232,9 +224,9 @@ try {
 
         $stmt = $pdo->prepare(
             "INSERT INTO orders
-            (order_ref,user_id,customer_name,phone,email,total,currency,
+            (order_ref,user_id,customer_name,phone,email,total,
             payment_method,payment_status,status,pickup,notes)
-            VALUES(?,?,?,?,?,?,'INR',?,'INITIATED','AWAITING_PAYMENT',?,?)"
+            VALUES(?,?,?,?,?,?,'CASH','PAID','CONFIRMED',?,?)"
         );
 
         $stmt->execute([
@@ -244,7 +236,6 @@ try {
             trim((string)($body['phone'] ?? $currentUser['phone'])),
             $currentUser['email'],
             $total,
-            trim((string)($body['paymentMethod'] ?? 'RAZORPAY')),
             trim((string)($body['pickup'] ?? 'As soon as possible')),
             trim((string)($body['notes'] ?? ''))
         ]);
@@ -269,322 +260,24 @@ try {
         }
 
         $stmt = $pdo->prepare(
-            "INSERT INTO payments(order_id,amount,currency,method,status)
-             VALUES(?,?,'INR','RAZORPAY','INITIATED')"
+            "INSERT INTO payments(order_id,amount,method,status)
+             VALUES(?,?,'CASH','PAID')"
         );
 
         $stmt->execute([$orderId, $total]);
-
-        $amountPaise = (int)round($total * 100);
-
-        $stmt = $pdo->prepare(
-            "SELECT razorpay_order_id FROM payments WHERE order_id=?"
-        );
-
-        $stmt->execute([$orderId]);
-        $payment = $stmt->fetch();
-
-        if ($payment && !empty($payment['razorpay_order_id'])) {
-
-            $razorpayOrderId = $payment['razorpay_order_id'];
-
-        } else {
-
-            $razorpayResponse = razorpay_api_call('POST', 'orders', [
-                'amount' => $amountPaise,
-                'currency' => 'INR',
-                'receipt' => $orderRef,
-                'notes' => [
-                    'order_ref' => $orderRef,
-                    'user_id' => (string)$currentUser['id']
-                ]
-            ]);
-
-            $razorpayOrderId = $razorpayResponse['id'] ?? '';
-
-            if ($razorpayOrderId === '') {
-                throw new RuntimeException('Unable to create Razorpay order');
-            }
-
-            $pdo->prepare(
-                "UPDATE payments SET razorpay_order_id=? WHERE order_id=?"
-            )->execute([$razorpayOrderId, $orderId]);
-
-            $pdo->prepare(
-                "UPDATE orders SET razorpay_order_id=? WHERE id=?"
-            )->execute([$razorpayOrderId, $orderId]);
-        }
 
         $pdo->commit();
 
         respond([
             'orderRef' => $orderRef,
+            'order_ref' => $orderRef,
             'orderId' => $orderId,
-            'razorpayOrderId' => $razorpayOrderId,
-            'amount' => $total,
-            'amountPaise' => $amountPaise,
-            'currency' => 'INR',
-            'keyId' => get_razorpay_key_id(),
+            'id' => $orderRef,
+            'total' => $total,
+            'paymentStatus' => 'PAID',
+            'status' => 'CONFIRMED',
             'items' => $orderItems
         ], 201);
-    }
-
-    // --------------------------------------------------
-    // RAZORPAY PAYMENT VERIFICATION
-    // --------------------------------------------------
-
-    if ($method === 'POST' && $route === 'payments/verify') {
-
-        $currentUser = user();
-
-        $orderRef = trim((string)($body['orderRef'] ?? $body['order_ref'] ?? ''));
-        $razorpayOrderId = trim((string)($body['razorpay_order_id'] ?? $body['razorpayOrderId'] ?? ''));
-        $paymentId = trim((string)($body['razorpay_payment_id'] ?? $body['razorpayPaymentId'] ?? ''));
-        $signature = trim((string)($body['razorpay_signature'] ?? $body['razorpaySignature'] ?? ''));
-
-        if ($orderRef === '' || $razorpayOrderId === '' || $paymentId === '' || $signature === '') {
-            respond(['message' => 'Missing payment verification details'], 400);
-        }
-
-        $pdo->beginTransaction();
-
-        $stmt = $pdo->prepare(
-            "SELECT o.id,o.user_id,o.order_ref,o.total,o.currency,
-             o.payment_status,o.status,o.razorpay_order_id,
-             p.id AS payment_id,p.status AS pstatus,
-             p.razorpay_order_id AS p_rzp
-             FROM orders o
-             JOIN payments p ON p.order_id=o.id
-             WHERE o.order_ref=?
-             FOR UPDATE"
-        );
-
-        $stmt->execute([$orderRef]);
-        $order = $stmt->fetch();
-
-        if (!$order || (int)$order['user_id'] !== (int)$currentUser['id']) {
-            $pdo->rollBack();
-            respond(['message' => 'Order not found'], 404);
-        }
-
-        if ($order['razorpay_order_id'] && $order['razorpay_order_id'] !== $razorpayOrderId) {
-            $pdo->rollBack();
-            respond(['message' => 'Razorpay order mismatch'], 400);
-        }
-
-        if ($order['p_rzp'] && $order['p_rzp'] !== $razorpayOrderId) {
-            $pdo->rollBack();
-            respond(['message' => 'Razorpay order mismatch'], 400);
-        }
-
-        if ($order['payment_status'] === 'PAID' &&
-            $order['status'] !== 'AWAITING_PAYMENT' &&
-            $order['status'] !== 'CANCELLED') {
-
-            $pdo->commit();
-
-            $stmt = $pdo->prepare(
-                "SELECT order_ref AS id,total,payment_method AS paymentMethod,
-                 payment_status AS paymentStatus,status,created_at AS date
-                 FROM orders WHERE order_ref=?"
-            );
-
-            $stmt->execute([$orderRef]);
-            $result = $stmt->fetch();
-
-            $stmt = $pdo->prepare(
-                "SELECT item_name AS name,unit_price AS price,
-                 quantity AS qty,line_total AS lineTotal
-                 FROM order_items WHERE order_id=?"
-            );
-
-            $stmt->execute([(int)$order['id']]);
-            $result['items'] = $stmt->fetchAll();
-
-            respond(['success' => true, 'order' => $result]);
-        }
-
-        if (!verify_razorpay_signature($razorpayOrderId, $paymentId, $signature)) {
-            $pdo->rollBack();
-            respond(['message' => 'Invalid payment signature'], 400);
-        }
-
-        try {
-
-            $paymentDetails = razorpay_api_call('GET', 'payments/' . $paymentId);
-
-            if (($paymentDetails['status'] ?? '') !== 'captured' &&
-                ($paymentDetails['status'] ?? '') !== 'authorized') {
-
-                $pdo->rollBack();
-                respond(['message' => 'Payment not successful'], 400);
-            }
-
-            $actualAmount = (int)($paymentDetails['amount'] ?? 0);
-            $expectedAmount = (int)round(((float)$order['total']) * 100);
-
-            if ($actualAmount !== $expectedAmount) {
-                $pdo->rollBack();
-                respond(['message' => 'Payment amount mismatch'], 400);
-            }
-
-            if (($paymentDetails['currency'] ?? 'INR') !== 'INR') {
-                $pdo->rollBack();
-                respond(['message' => 'Invalid currency'], 400);
-            }
-
-        } catch (Throwable $e) {
-            $pdo->rollBack();
-            throw $e;
-        }
-
-        $pdo->prepare(
-            "UPDATE payments
-             SET razorpay_order_id=?,razorpay_payment_id=?,
-             status='PAID',verified_at=NOW()
-             WHERE order_id=?"
-        )->execute([$razorpayOrderId, $paymentId, (int)$order['id']]);
-
-        $pdo->prepare(
-            "UPDATE orders
-             SET razorpay_order_id=?,razorpay_payment_id=?,
-             payment_status='PAID',status='CONFIRMED',
-             payment_verified_at=NOW()
-             WHERE id=?"
-        )->execute([$razorpayOrderId, $paymentId, (int)$order['id']]);
-
-        $pdo->commit();
-
-        $stmt = $pdo->prepare(
-            "SELECT order_ref AS id,total,payment_method AS paymentMethod,
-             payment_status AS paymentStatus,status,created_at AS date
-             FROM orders WHERE order_ref=?"
-        );
-
-        $stmt->execute([$orderRef]);
-        $result = $stmt->fetch();
-
-        $stmt = $pdo->prepare(
-            "SELECT item_name AS name,unit_price AS price,
-             quantity AS qty,line_total AS lineTotal
-             FROM order_items WHERE order_id=?"
-        );
-
-        $stmt->execute([(int)$order['id']]);
-        $result['items'] = $stmt->fetchAll();
-
-        respond(['success' => true, 'order' => $result]);
-    }
-
-    // --------------------------------------------------
-    // RAZORPAY WEBHOOK
-    // --------------------------------------------------
-
-    if ($method === 'POST' && $route === 'payments/webhook') {
-
-        $webhookSignature = $_SERVER['HTTP_X_RAZORPAY_SIGNATURE']
-            ?? ($_SERVER['HTTP_X_RAZORPAY_SIGNATURE '] ?? '');
-
-        if ($webhookSignature === '') {
-            foreach (getallheaders() as $headerName => $headerValue) {
-                if (strtolower($headerName) === 'x-razorpay-signature') {
-                    $webhookSignature = $headerValue;
-                    break;
-                }
-            }
-        }
-
-        if ($webhookSignature === '' ||
-            !verify_razorpay_webhook_signature($rawBody, $webhookSignature)) {
-
-            http_response_code(400);
-            echo json_encode(['message' => 'Invalid webhook signature']);
-            exit;
-        }
-
-        $payload = json_decode($rawBody, true);
-
-        if (!is_array($payload)) {
-            http_response_code(400);
-            echo json_encode(['message' => 'Invalid payload']);
-            exit;
-        }
-
-        $pdo->beginTransaction();
-
-        try {
-
-            $eventPayload = $payload['payload'] ?? [];
-            $paymentEntity = $eventPayload['payment']['entity'] ?? [];
-
-            if (isset($paymentEntity['id'])) {
-
-                $paymentId = $paymentEntity['id'];
-                $razorpayOrderId = $paymentEntity['order_id'] ?? '';
-
-                $stmt = $pdo->prepare(
-                    "SELECT o.id,o.order_ref,o.user_id,o.payment_status
-                     FROM orders o
-                     JOIN payments p ON p.order_id=o.id
-                     WHERE p.razorpay_order_id=? OR o.razorpay_order_id=?
-                     FOR UPDATE"
-                );
-
-                $stmt->execute([$razorpayOrderId, $razorpayOrderId]);
-                $order = $stmt->fetch();
-
-                if ($order && $order['payment_status'] !== 'PAID') {
-
-                    $paymentStatus = $paymentEntity['status'] ?? '';
-
-                    if ($paymentStatus === 'captured') {
-
-                        $pdo->prepare(
-                            "UPDATE payments
-                             SET razorpay_payment_id=COALESCE(razorpay_payment_id,?),
-                             status='PAID',verified_at=COALESCE(verified_at,NOW())
-                             WHERE order_id=?"
-                        )->execute([$paymentId, (int)$order['id']]);
-
-                        $pdo->prepare(
-                            "UPDATE orders
-                             SET razorpay_payment_id=COALESCE(razorpay_payment_id,?),
-                             payment_status='PAID',
-                             status=CASE WHEN status='AWAITING_PAYMENT'
-                             THEN 'CONFIRMED' ELSE status END,
-                             payment_verified_at=COALESCE(payment_verified_at,NOW())
-                             WHERE id=?"
-                        )->execute([$paymentId, (int)$order['id']]);
-
-                    } elseif ($paymentStatus === 'failed') {
-
-                        $pdo->prepare(
-                            "UPDATE payments
-                             SET razorpay_payment_id=COALESCE(razorpay_payment_id,?),
-                             status='FAILED'
-                             WHERE order_id=?"
-                        )->execute([$paymentId, (int)$order['id']]);
-
-                        $pdo->prepare(
-                            "UPDATE orders SET payment_status='FAILED'
-                             WHERE id=? AND payment_status NOT IN ('PAID')"
-                        )->execute([(int)$order['id']]);
-                    }
-                }
-            }
-
-            $pdo->commit();
-
-        } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-            throw $e;
-        }
-
-        http_response_code(200);
-        echo json_encode(['status' => 'ok']);
-        exit;
     }
 
     // --------------------------------------------------

@@ -1,4 +1,4 @@
-/* checkout.js - Razorpay integration */
+/* checkout.js - direct order placement (no online payment) */
 document.addEventListener("DOMContentLoaded", () => {
   if (document.body.dataset.page === "checkout") initCheckout();
   else if (document.body.dataset.page === "success") initSuccess();
@@ -34,11 +34,11 @@ async function initCheckout() {
     const msg = document.getElementById("payMsg"), spinner = document.getElementById("paySpinner"), done = document.getElementById("payDone");
     if(spinner) spinner.classList.remove("d-none"); 
     if(done) done.classList.add("d-none"); 
-    if(msg) msg.textContent = "Creating secure order...";
+    if(msg) msg.textContent = "Placing your order...";
     if(payModal) payModal.show();
     try {
       const currentCart = typeof getCart === 'function' ? getCart() : cart;
-      const orderResp = await createRazorpayOrder({
+      const orderResp = await placeOrder({
         customerName: form.fullName ? form.fullName.value.trim() : (user.name||''),
         phone: form.phone ? form.phone.value.trim() : (user.phone||''),
         email: form.email ? form.email.value.trim() : (user.email||''),
@@ -46,41 +46,12 @@ async function initCheckout() {
         notes: form.notes ? form.notes.value.trim() : '',
         items: currentCart
       });
-      if(msg) msg.textContent = "Opening Razorpay Checkout...";
-      const options = {
-        key: orderResp.keyId,
-        amount: orderResp.amountPaise,
-        currency: orderResp.currency || 'INR',
-        name: "Campus CafAc",
-        description: "Food Order Payment",
-        order_id: orderResp.razorpayOrderId,
-        prefill: { name: form.fullName?form.fullName.value.trim():'', email: form.email?form.email.value.trim():'', contact: form.phone?form.phone.value.trim():'' },
-        theme: { color: "#0d6efd" },
-        handler: async function (response) {
-          if(msg) msg.textContent = "Verifying payment...";
-          try {
-            const verifyResp = await verifyRazorpayPayment({
-              orderRef: orderResp.orderRef,
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature
-            });
-            if(spinner) spinner.classList.add("d-none"); 
-            if(done) done.classList.remove("d-none"); 
-            if(msg) msg.textContent = "Payment verified! Redirecting...";
-            if(typeof clearCart === 'function') clearCart();
-            const orderId = (verifyResp.order && (verifyResp.order.id||verifyResp.order.order_ref)) ? (verifyResp.order.id||verifyResp.order.order_ref) : orderResp.orderRef;
-            setTimeout(() => { location.href = 'order-success.html?id='+orderId; }, 800);
-          } catch (err) {
-            if(payModal) payModal.hide();
-            if(typeof showToast === 'function') showToast(err.message, "danger"); else alert(err.message);
-          }
-        },
-        modal: { ondismiss: function() { if(payModal) payModal.hide(); if(typeof showToast === 'function') showToast("Payment cancelled", "warning"); } }
-      };
-      const rzp = new Razorpay(options);
-      rzp.open();
-      if(payModal) payModal.hide();
+      if(spinner) spinner.classList.add("d-none"); 
+      if(done) done.classList.remove("d-none"); 
+      if(msg) msg.textContent = "Order placed! Redirecting...";
+      if(typeof clearCart === 'function') clearCart();
+      const orderId = orderResp.orderRef || orderResp.order_ref || orderResp.id;
+      setTimeout(() => { location.href = 'order-success.html?id='+encodeURIComponent(orderId); }, 700);
     } catch (err) {
       if(payModal) payModal.hide();
       if(typeof showToast === 'function') showToast(err.message, "danger"); else alert(err.message);
@@ -105,11 +76,11 @@ async function initSuccess() {
       const qty = it.qty||it.quantity||0;
       itemsHtml += '<tr><td>'+esc(name)+'</td><td class="text-end">'+fmtINR(price)+'</td><td class="text-center">'+qty+'</td><td class="text-end">'+fmtINR(price*qty)+'</td></tr>';
     }
-    box.innerHTML = '<div class="text-center mb-4"><div class="success-tick"><i class="bi bi-check-lg"></i></div><h1 class="h2 mt-3">Order confirmed!</h1><p class="text-muted mb-0">Payment received and verified.</p></div>'+
+    box.innerHTML = '<div class="text-center mb-4"><div class="success-tick"><i class="bi bi-check-lg"></i></div><h1 class="h2 mt-3">Order confirmed!</h1><p class="text-muted mb-0">Your order has been placed successfully.</p></div>'+
       '<div class="card bill-card"><div class="card-body p-4"><div class="row g-3 mb-3">'+
       '<div class="col-6 col-md-3"><div class="small text-muted">Order ID</div><div class="fw-bold">'+esc(order.id||order.order_ref)+'</div></div>'+
       '<div class="col-6 col-md-3"><div class="small text-muted">Date & time</div><div>'+(typeof fmtDate==='function'?fmtDate(order.date||order.created_at):(order.date||order.created_at||''))+'</div></div>'+
-      '<div class="col-6 col-md-3"><div class="small text-muted">Payment</div><div>'+(order.paymentMethod||order.payment_method||'RAZORPAY')+' '+(typeof statusBadge==='function'?statusBadge(order.paymentStatus||order.payment_status):'')+'</div></div>'+
+      '<div class="col-6 col-md-3"><div class="small text-muted">Payment</div><div>'+(order.paymentMethod||order.payment_method||'CASH')+' '+(typeof statusBadge==='function'?statusBadge(order.paymentStatus||order.payment_status):'')+'</div></div>'+
       '<div class="col-6 col-md-3"><div class="small text-muted">Status</div><div>'+(typeof statusBadge==='function'?statusBadge(order.status):order.status)+'</div></div>'+
       '</div><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Item</th><th class="text-end">Price</th><th class="text-center">Qty</th><th class="text-end">Amount</th></tr></thead><tbody>'+itemsHtml+'</tbody><tfoot><tr><th colspan="3" class="text-end">Total paid</th><th class="text-end fs-5">'+fmtINR(order.total)+'</th></tr></tfoot></table></div>'+
       (order.notes?'<p class="small text-muted mt-3 mb-0"><i class="bi bi-sticky me-1"></i>Note: '+esc(order.notes)+'</p>':'')+
