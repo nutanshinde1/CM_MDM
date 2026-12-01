@@ -4,7 +4,7 @@
 
 const API_BASE_URL = (function(){
   // Try to detect local PHP API location
-  return "http://localhost/cafeteria-management/api";
+  return "http://localhost/CM_MDM/api";
 })();
 
 async function apiRequest(method, path, body) {
