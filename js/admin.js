@@ -1,9 +1,4 @@
-/* =====================================================================
- * admin.js  -  all admin pages (login, dashboard, items, orders,
- *              users, categories)
- * FRONTEND DEMO ONLY: the admin login is a demo credential, not secure
- * authentication. Real admin auth (JWT + roles) comes with Spring Boot.
- * ===================================================================== */
+
 
 const ADMIN_SIZE = 6; // rows per page in admin tables
 

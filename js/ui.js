@@ -157,8 +157,8 @@ function renderFooter() {
       </div>
       <hr class="opacity-25 mt-4">
       <div class="small opacity-75 d-flex flex-wrap justify-content-between gap-2">
-        <span>&copy; 2026 Cafeteria Management System. Frontend demo build.</span>
-        <span>Payments and logins in this build are simulated.</span>
+        <span>&copy; 2026 Cafeteria Management System. </span>
+        <span></span>
       </div>
     </div>
   </footer>`;
